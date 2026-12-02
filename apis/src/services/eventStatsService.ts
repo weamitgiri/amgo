@@ -171,7 +171,7 @@ export async function buildEventStats(bookingId: number | string): Promise<Event
     const [bookingRows] = await query(
         `SELECT
             ob.id, ob.link_clicks, ob.scheduled_date, ob.scheduled_time, ob.is_rescheduled,
-            p.max_users, p.total_groups, a.group_size
+            p.max_users, p.total_groups, a.group_size, a.lobby_wait_secs
          FROM organizer_bookings ob
          JOIN packages p ON ob.package_id = p.id
          JOIN activities a ON ob.activity_id = a.id
@@ -190,7 +190,7 @@ export async function buildEventStats(bookingId: number | string): Promise<Event
 
     const [groupRows] = await query(
         `SELECT
-            g.id, g.group_name, g.status,
+            g.id, g.group_name, g.status, g.purged_at,
             (SELECT COUNT(*) FROM game_participants
              WHERE group_id = g.id AND email_verified_at IS NOT NULL) as member_count
          FROM game_groups g
@@ -206,11 +206,44 @@ export async function buildEventStats(bookingId: number | string): Promise<Event
     // group is still 'waiting' or 'active' (timer running), the event is live.
     // This replaces the old time-window inference (scheduled start + duration)
     // that flagged completion while a group was still playing.
+    //
+    // A PURGED group (purged_at set) also counts as ended: retention only purges
+    // a booking after its results window has closed, and it purges EVERY group —
+    // including ones that never reached a terminal status (e.g. a group that
+    // stayed 'waiting' because players never filled it). Without this, such a
+    // purged-but-'waiting' group would drag is_completed back to false an hour
+    // after the event, wrongly flipping the dashboard from "Event Ended" to
+    // "Event Started". purged_at is the durable proof the event is over.
     const TERMINAL_GROUP_STATUSES = new Set(['completed', 'incomplete']);
-    const terminalGroupCount = (groupRows as any[]).filter((g) =>
-        TERMINAL_GROUP_STATUSES.has(String(g.status))
+    const endedGroupCount = (groupRows as any[]).filter((g) =>
+        TERMINAL_GROUP_STATUSES.has(String(g.status)) || g.purged_at != null
     ).length;
-    const isEventCompleted = groupRows.length > 0 && terminalGroupCount === groupRows.length;
+    const allGroupsEnded = groupRows.length > 0 && endedGroupCount === groupRows.length;
+
+    // An event that nobody ever joined also ends. No group row exists until a
+    // participant joins, so a never-joined booking has ZERO groups and the
+    // group-based check above can never flag it completed — it would sit on
+    // "Event Started" forever once its scheduled time passed. Treat it as ended
+    // once it has clearly expired: its scheduled start + lobby wait + the 1-hour
+    // retention window has elapsed AND no group is currently live (waiting/active
+    // and not yet purged). This is the SAME moment retention deletes the booking's
+    // login codes, so the badge and the cleanup stay in lockstep. Gating on the
+    // full window (not just the start) avoids a false "ended" while players are
+    // still arriving right after the scheduled start.
+    const RETENTION_WINDOW_HOURS = 1;
+    const lobbyWaitSecs = Number(booking.lobby_wait_secs) || 900;
+    const expiryAt = moment(
+        `${booking.scheduled_date} ${booking.scheduled_time}`,
+        'YYYY-MM-DD HH:mm:ss'
+    )
+        .add(lobbyWaitSecs, 'seconds')
+        .add(RETENTION_WINDOW_HOURS, 'hours');
+    const hasLiveGroup = (groupRows as any[]).some(
+        (g) => !TERMINAL_GROUP_STATUSES.has(String(g.status)) && g.purged_at == null
+    );
+    const isExpiredWithoutPlay = !hasLiveGroup && moment().isSameOrAfter(expiryAt);
+
+    const isEventCompleted = allGroupsEnded || isExpiredWithoutPlay;
 
     const currentIncompleteGroup = groupRows.find(
         (g: any) => Number(g.member_count) > 0 && Number(g.member_count) < playersPerGroup

@@ -301,7 +301,16 @@ export async function runRetentionSweep(): Promise<void> {
                       WHERE gg.booking_id = ob.id AND gg.status <> 'waiting') AS played_groups
                FROM organizer_bookings ob
                JOIN activities a ON a.id = ob.activity_id
-              WHERE EXISTS (SELECT 1 FROM game_groups gg WHERE gg.booking_id = ob.id AND gg.purged_at IS NULL)`
+              WHERE EXISTS (SELECT 1 FROM game_groups gg WHERE gg.booking_id = ob.id AND gg.purged_at IS NULL)
+                 -- Also sweep events nobody ever joined: no group row is ever
+                 -- created until a participant joins, so a booking where no one
+                 -- joined has ZERO groups and would otherwise never be selected,
+                 -- leaving its login codes to linger forever. Pick it up as long
+                 -- as it still has join artifacts (codes or participants) to clean.
+                 -- Timing is still gated below (purged only after start + window),
+                 -- and once purged it has none of these left, so it is not re-swept.
+                 OR EXISTS (SELECT 1 FROM participant_login_codes plc WHERE plc.booking_id = ob.id)
+                 OR EXISTS (SELECT 1 FROM game_participants gp WHERE gp.booking_id = ob.id)`
         );
         const now = moment();
         for (const b of bookings as any[]) {

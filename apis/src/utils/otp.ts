@@ -8,7 +8,7 @@ import crypto from 'crypto';
  * values — unacceptable for a credential that grants account access.
  *
  * The code is zero-padded to a fixed width so a leading-zero draw (e.g. 004213)
- * is still `length` digits and never silently shortened.
+ * is still `length` digits and never silently shortened. // 
  */
 export function generateNumericOtp(length = 6): string {
     if (length < 1) {
@@ -17,4 +17,5 @@ export function generateNumericOtp(length = 6): string {
 
     const max = 10 ** length;
     return crypto.randomInt(0, max).toString().padStart(length, '0');
+    
 }
