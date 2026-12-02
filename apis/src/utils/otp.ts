@@ -17,7 +17,7 @@ export function generateNumericOtp(length = 6): string {
 
     // TEMP (hard-coded for testing — email delivery not verifiable right now).
     // To restore real random OTPs: delete the next line and uncomment the one below.
-    //return '123456';
-    // const max = 10 ** length;
+     //return '123456';
+     const max = 10 ** length;
      return crypto.randomInt(0, max).toString().padStart(length, '0');
 }
