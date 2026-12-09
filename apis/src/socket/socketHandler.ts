@@ -9,7 +9,7 @@ import { markGroupIncomplete } from '../services/verdictScoringService';
  * through this grace window first — if the participant reconnects within it,
  * nothing happens; only a genuine absence triggers the departure consequences.
  */
-const DEPARTURE_GRACE_MS = 12_000;
+const DEPARTURE_GRACE_MS = 2_400_000; // 2400s (40 min): effectively no auto-"left" during a game.
 /**
  * The Investigator's departure ends the whole group's game and can't be undone,
  * so it needs a longer absence than the 12s used for freezing other players: a
@@ -17,7 +17,7 @@ const DEPARTURE_GRACE_MS = 12_000;
  * reconnect backoff alone can take ~7s per attempt) or a slow page reload all
  * drop the socket for more than 12s without the Investigator having left.
  */
-const INVESTIGATOR_DEPARTURE_GRACE_MS = 60_000;
+const INVESTIGATOR_DEPARTURE_GRACE_MS = 2_400_000; // 2400s (40 min): investigator won't be auto-marked "left" mid-game.
 const pendingDepartures = new Map<string, NodeJS.Timeout>();
 
 function departureKey(groupId: string | number, participantId: string | number) {

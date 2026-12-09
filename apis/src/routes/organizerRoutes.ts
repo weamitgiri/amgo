@@ -96,7 +96,7 @@ router.put(
     authMiddleware,
     [
         body('gst_number')
-            .notEmpty().withMessage('GST number is required')
+            .optional({ checkFalsy: true })
             .isLength({ min: 15, max: 15 }).withMessage('GST number must be 15 characters')
             .matches(/^[0-9A-Za-z]{15}$/).withMessage('GST number must contain only letters and numbers'),
         body('billing_address').notEmpty().withMessage('Billing address is required'),
@@ -177,7 +177,7 @@ router.post(
     [
         body('booking_id').isNumeric().withMessage('Booking ID must be numeric'),
         body('gst_number')
-            .notEmpty().withMessage('GST number is required')
+            .optional({ checkFalsy: true })
             .isLength({ min: 15, max: 15 }).withMessage('GST number must be 15 characters')
             .matches(/^[0-9A-Za-z]{15}$/).withMessage('GST number must contain only letters and numbers'),
         body('billing_address').notEmpty().withMessage('Billing address is required'),

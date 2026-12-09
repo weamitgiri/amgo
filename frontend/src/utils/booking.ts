@@ -142,9 +142,8 @@ export function validateBillingForm(data: {
     errors.payment_method = "Please select a payment method";
   }
 
-  if (!data.gst_number.trim()) {
-    errors.gst_number = "GST number is required";
-  } else if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(data.gst_number.trim())) {
+  // GST number is optional; validate the format only when a value is entered.
+  if (data.gst_number.trim() && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(data.gst_number.trim())) {
     errors.gst_number = "Please enter a valid GST number";
   }
 
