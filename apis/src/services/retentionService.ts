@@ -296,9 +296,14 @@ export async function runRetentionSweep(): Promise<void> {
         // timerService → retentionService import cycle.
         const { parseBookingSchedule } = await import('./lobbyService');
         const [bookings] = await query<any>(
-            `SELECT ob.id AS booking_id, ob.scheduled_date, ob.scheduled_time, a.lobby_wait_secs,
+            `SELECT ob.id AS booking_id, ob.scheduled_date, ob.scheduled_time, a.lobby_wait_secs, a.slug,
                     (SELECT COUNT(*) FROM game_groups gg
-                      WHERE gg.booking_id = ob.id AND gg.status <> 'waiting') AS played_groups
+                      WHERE gg.booking_id = ob.id AND gg.status <> 'waiting') AS played_groups,
+                    (SELECT MIN(ci.round1_started_at)
+                       FROM cc_game_instances ci
+                       JOIN game_groups gg ON gg.id = ci.group_id
+                      WHERE gg.booking_id = ob.id
+                        AND ci.round1_started_at IS NOT NULL) AS cc_round1_started_at
                FROM organizer_bookings ob
                JOIN activities a ON a.id = ob.activity_id
               WHERE EXISTS (SELECT 1 FROM game_groups gg WHERE gg.booking_id = ob.id AND gg.purged_at IS NULL)
@@ -320,8 +325,33 @@ export async function runRetentionSweep(): Promise<void> {
                 if (Date.now() >= window.expiresAt) await purgeBookingJoiningData(b.booking_id);
                 continue;
             }
-            // Not declared. If any group played, one is still in progress — wait.
-            if (Number(b.played_groups) > 0) continue;
+            // Not declared. Mystery Quest keeps waiting while a played group is
+            // active, but Cook & Create has a hard one-hour stale-game fallback:
+            // a stuck/waiting/partially complete instance must not hold PII or
+            // login codes forever. Never-filled bookings use the scheduled start
+            // fallback below.
+            const isCookAndCreate = ['cook-and-create', 'cook-create', 'cookandcreate', 'cook_create'].includes(
+                String(b.slug)
+            );
+            if (!isCookAndCreate && Number(b.played_groups) > 0) continue;
+
+            if (isCookAndCreate) {
+                const ccStartedAt = b.cc_round1_started_at
+                    ? moment(b.cc_round1_started_at)
+                    : null;
+                const start = parseBookingSchedule(b.scheduled_date, b.scheduled_time);
+                const lobbyWaitSecs = Number(b.lobby_wait_secs) || 900;
+                const purgeAt = ccStartedAt
+                    ? ccStartedAt.clone().add(RETENTION_WINDOW_HOURS, 'hour')
+                    : start
+                        ? start.clone().add(lobbyWaitSecs, 'seconds').add(RETENTION_WINDOW_HOURS, 'hour')
+                        : null;
+
+                if (purgeAt && now.isSameOrAfter(purgeAt)) {
+                    await purgeBookingJoiningData(b.booking_id);
+                }
+                continue;
+            }
 
             // No group ever started (none filled), so there is no result to keep:
             // delete RETENTION_WINDOW_HOURS after the game's start time.
