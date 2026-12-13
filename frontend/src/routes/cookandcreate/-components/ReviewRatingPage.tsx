@@ -188,6 +188,26 @@ export function ReviewRatingPage({
     navigate({ to: '/' });
   };
 
+  // When the scheduled Game Time reaches 00:00 the event is over, so leave the
+  // results screen automatically and return to the lobby/home — even if this
+  // player never rated another kitchen, or no other kitchens' dishes were ever
+  // available to rate. Same effect as the manual "Exit to Lobby" button. The
+  // check uses the server-corrected clock so it fires when the header hits 00:00.
+  useEffect(() => {
+    if (!gameEndsAt) return;
+    const end = new Date(gameEndsAt).getTime();
+    if (Number.isNaN(end)) return;
+    const offset = clockOffsetMs ?? 0;
+    const tick = () => {
+      if (Date.now() + offset >= end) exitToHome();
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+    // exitToHome is stable enough for this one-shot timer; re-run only on time inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameEndsAt, clockOffsetMs]);
+
   // Reactions this dish received — the five categories in order, each with its
   // face icon, short label and real received count (greyed when still 0 so the
   // section always matches the design).

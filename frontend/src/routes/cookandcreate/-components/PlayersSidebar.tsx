@@ -10,6 +10,7 @@ interface PlayersSidebarProps {
   players: CCPlayerSidebarEntry[];
   myRoleLabel: string;
   myRoleEmoji?: string;
+  isImpostor?: boolean;
 }
 
 const AVATAR_COLORS = ['#E8881E', '#E5A023', '#36B37E', '#00B8D9', '#6554C0'];
@@ -26,7 +27,7 @@ function initials(name: string): string {
   );
 }
 
-export function PlayersSidebar({ players, myRoleLabel, myRoleEmoji = '🍳' }: PlayersSidebarProps) {
+export function PlayersSidebar({ players, myRoleLabel, myRoleEmoji = '🍳', isImpostor = false }: PlayersSidebarProps) {
   return (
     <div className="bg-[#FFF8EE] rounded-2xl border border-[#F5E2C8] p-3 space-y-3">
       {/* Title */}
@@ -84,7 +85,9 @@ export function PlayersSidebar({ players, myRoleLabel, myRoleEmoji = '🍳' }: P
         <div>
           <span className="text-[10px] font-bold text-[#8B7355] block">Your Role</span>
           <span className="text-sm font-black text-[#3D2E1F] block">{myRoleLabel}</span>
-          <span className="text-[10px] text-[#8B7355] block leading-tight">Work with your team to win.</span>
+          <span className="text-[10px] text-[#8B7355] block leading-tight">
+            {isImpostor ? 'Spoil the dish by adding wrong ingredient or wrong step' : 'Work with your team to win.'}
+          </span>
         </div>
       </div>
     </div>

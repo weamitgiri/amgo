@@ -1160,6 +1160,13 @@ export async function finalizeRound3(instanceId: number | string, groupId: numbe
         [completedAt, retentionPurgeAt, groupId]
     );
 
+    // NOTE: identity purge (login codes + participant PII + sessions) is NOT done
+    // here. Round 3 finishing only starts the rating phase — players are still
+    // live on the results screen rating other kitchens right up to the scheduled
+    // game-time end. Deleting their login codes / sessions now would wipe their
+    // data mid-game. The retention sweep removes identity data only once the
+    // event's Game Time has actually elapsed (see runRetentionSweep), and the
+    // awards PDF is captured there (when all cross-group ratings are in).
     io.to(`cc-instance-${instanceId}`).emit('cc_round3_complete', {
         most_voted_id: mostVotedId,
         actual_impostor_id: actualImpostorId,

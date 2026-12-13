@@ -282,6 +282,34 @@ export async function purgeBookingJoiningData(bookingId: number | string): Promi
     }
 }
 
+export async function purgeCCIdentityDataAtEventEnd(bookingId: number | string): Promise<void> {
+    const id = Number(bookingId);
+
+    // Capture the awards PDF while participant names and ratings are still intact.
+    try {
+        const { generateCCResultsPdfForBooking } = await import('./ccResultsPdfService');
+        await generateCCResultsPdfForBooking(id);
+    } catch (err) {
+        console.error('[retentionService] CC results PDF capture at event end failed:', err);
+    }
+
+    const inBookingGroups = 'group_id IN (SELECT id FROM game_groups WHERE booking_id = ?)';
+    await withTransaction(async (conn) => {
+        await conn.query(
+            `DELETE FROM score_logs WHERE participant_session_id IN (SELECT id FROM participant_sessions WHERE ${inBookingGroups})`,
+            [id]
+        );
+        await conn.query(`DELETE FROM participant_sessions WHERE ${inBookingGroups}`, [id]);
+        await conn.query(
+            `UPDATE game_participants
+                SET name = NULL, email = NULL, otp = NULL, otp_expires_at = NULL
+              WHERE booking_id = ?`,
+            [id]
+        );
+        await conn.query('DELETE FROM participant_login_codes WHERE booking_id = ?', [id]);
+    });
+}
+
 export async function runRetentionSweep(): Promise<void> {
     try {
         // Event-wide joining-data cleanup, anchored to the RESULT DECLARATION:
@@ -296,14 +324,9 @@ export async function runRetentionSweep(): Promise<void> {
         // timerService → retentionService import cycle.
         const { parseBookingSchedule } = await import('./lobbyService');
         const [bookings] = await query<any>(
-            `SELECT ob.id AS booking_id, ob.scheduled_date, ob.scheduled_time, a.lobby_wait_secs, a.slug,
+            `SELECT ob.id AS booking_id, ob.scheduled_date, ob.scheduled_time, a.lobby_wait_secs, a.game_duration_secs, a.slug,
                     (SELECT COUNT(*) FROM game_groups gg
-                      WHERE gg.booking_id = ob.id AND gg.status <> 'waiting') AS played_groups,
-                    (SELECT MIN(ci.round1_started_at)
-                       FROM cc_game_instances ci
-                       JOIN game_groups gg ON gg.id = ci.group_id
-                      WHERE gg.booking_id = ob.id
-                        AND ci.round1_started_at IS NOT NULL) AS cc_round1_started_at
+                      WHERE gg.booking_id = ob.id AND gg.status <> 'waiting') AS played_groups
                FROM organizer_bookings ob
                JOIN activities a ON a.id = ob.activity_id
               WHERE EXISTS (SELECT 1 FROM game_groups gg WHERE gg.booking_id = ob.id AND gg.purged_at IS NULL)
@@ -319,42 +342,55 @@ export async function runRetentionSweep(): Promise<void> {
         );
         const now = moment();
         for (const b of bookings as any[]) {
-            const window = await getBookingResultWindow(Number(b.booking_id));
-            if (window) {
-                // Declared: keep everything until the one-hour results window ends.
-                if (Date.now() >= window.expiresAt) await purgeBookingJoiningData(b.booking_id);
-                continue;
-            }
-            // Not declared. Mystery Quest keeps waiting while a played group is
-            // active, but Cook & Create has a hard one-hour stale-game fallback:
-            // a stuck/waiting/partially complete instance must not hold PII or
-            // login codes forever. Never-filled bookings use the scheduled start
-            // fallback below.
             const isCookAndCreate = ['cook-and-create', 'cook-create', 'cookandcreate', 'cook_create'].includes(
                 String(b.slug)
             );
-            if (!isCookAndCreate && Number(b.played_groups) > 0) continue;
 
             if (isCookAndCreate) {
-                const ccStartedAt = b.cc_round1_started_at
-                    ? moment(b.cc_round1_started_at)
-                    : null;
+                // Event end for Cook & Create = the scheduled Game Time reaching
+                // 00:00 (lobby wait + game duration after the scheduled start) —
+                // the SAME instant the client's "Game Time" header counts down to.
+                // It is NOT the moment a group's Round 3 finished: the rating phase
+                // runs live on the results screen right up to that Game-Time end,
+                // so deleting login codes / participant data any earlier would wipe
+                // a player mid-game (the bug being fixed). Only once Game Time has
+                // fully elapsed do we remove identity data (login codes +
+                // participant PII + sessions); the result data (ratings/awards rows
+                // and the group shells) is kept one more hour, then fully purged.
                 const start = parseBookingSchedule(b.scheduled_date, b.scheduled_time);
                 const lobbyWaitSecs = Number(b.lobby_wait_secs) || 900;
-                const purgeAt = ccStartedAt
-                    ? ccStartedAt.clone().add(RETENTION_WINDOW_HOURS, 'hour')
-                    : start
-                        ? start.clone().add(lobbyWaitSecs, 'seconds').add(RETENTION_WINDOW_HOURS, 'hour')
-                        : null;
+                const gameDurationSecs = Number(b.game_duration_secs) || 1500;
+                const gameEndsAt = start
+                    ? start.clone().add(lobbyWaitSecs + gameDurationSecs, 'seconds')
+                    : null;
 
-                if (purgeAt && now.isSameOrAfter(purgeAt)) {
+                // Game still in progress (lobby, play, or rating phase) — never delete.
+                if (!gameEndsAt || now.isBefore(gameEndsAt)) continue;
+
+                // Game Time is over: remove PII + login codes now (the awards PDF is
+                // captured first, inside purgeCCIdentityDataAtEventEnd).
+                await purgeCCIdentityDataAtEventEnd(b.booking_id);
+
+                // Result data stays for one hour after the event ends, then full purge.
+                const resultPurgeAt = gameEndsAt.clone().add(RETENTION_WINDOW_HOURS, 'hour');
+                if (now.isSameOrAfter(resultPurgeAt)) {
                     await purgeBookingJoiningData(b.booking_id);
                 }
                 continue;
             }
 
-            // No group ever started (none filled), so there is no result to keep:
-            // delete RETENTION_WINDOW_HOURS after the game's start time.
+            // ===== Mystery Quest (unchanged) =====
+            const window = await getBookingResultWindow(Number(b.booking_id));
+            if (window) {
+                // Keep existing declared-results behavior: data stays for the
+                // one-hour results window, then the whole booking is purged.
+                if (Date.now() >= window.expiresAt) await purgeBookingJoiningData(b.booking_id);
+                continue;
+            }
+            // Not declared yet. A booking with a played group that is still active
+            // keeps waiting. No group ever started (none filled), so there is no
+            // result to keep: delete RETENTION_WINDOW_HOURS after the game's start.
+            if (Number(b.played_groups) > 0) continue;
             const start = parseBookingSchedule(b.scheduled_date, b.scheduled_time);
             if (!start) continue;
             const lobbyWaitSecs = Number(b.lobby_wait_secs) || 900;

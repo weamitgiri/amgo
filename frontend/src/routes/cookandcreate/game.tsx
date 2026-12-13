@@ -562,7 +562,7 @@ function GamePage() {
 
         {/* Three column layout — Players / round content / Recent Activity, equal height */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,260fr)_minmax(0,682fr)_minmax(0,323fr)] gap-8 items-stretch mt-7">
-          <PlayersPanel players={panelPlayers} roleLabel={gameState.my_role_label ?? 'Chef'} />
+          <PlayersPanel players={panelPlayers} roleLabel={gameState.my_role_label ?? 'Chef'} isImpostor={gameState.is_impostor} />
 
           <div className="lg:min-h-[600px]">
             {currentRound === 1 ? (
@@ -834,7 +834,7 @@ const PLAYER_STATUS: Record<PanelPlayer['status'], { label: string; color: strin
   offline: { label: 'Offline', color: '#A99E92' },
 };
 
-function PlayersPanel({ players, roleLabel }: { players: PanelPlayer[]; roleLabel: string }) {
+function PlayersPanel({ players, roleLabel, isImpostor }: { players: PanelPlayer[]; roleLabel: string; isImpostor: boolean }) {
   return (
     <div
       className="h-full flex flex-col rounded-[20px] border border-[#E8CBA6] px-6 pt-7 pb-6 lg:min-h-[600px]"
@@ -870,7 +870,9 @@ function PlayersPanel({ players, roleLabel }: { players: PanelPlayer[]; roleLabe
           <div className="min-w-0">
             <p className="text-[13px] text-[#5c5c5c]">Your Role</p>
             <p className="text-xl font-bold text-[#592e16] uppercase leading-tight mt-0.5">{roleLabel}</p>
-            <p className="text-[13px] text-[#5c5c5c] leading-snug mt-1">Work with your team to win.</p>
+            <p className="text-[13px] text-[#5c5c5c] leading-snug mt-1">
+              {isImpostor ? 'Spoil the dish by adding wrong ingredient or wrong step' : 'Work with your team to win.'}
+            </p>
           </div>
         </div>
       </div>
