@@ -442,7 +442,7 @@ function JoinPage() {
         )}
 
         <p className="mt-10 text-center text-xs text-white/55">
-          Powered by <span className="text-white">Zoventro</span> · © 2026 zoventro.com All Rights Reserved
+          Powered by <span className="text-white">Zoventro</span> · © {new Date().getFullYear()} zoventro.com All Rights Reserved
         </p>
       </main>
     </div>

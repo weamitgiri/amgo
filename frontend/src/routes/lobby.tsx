@@ -521,7 +521,7 @@ function LobbyPage() {
         </section>
 
         <p className="mt-8 text-center text-xs text-white/45">
-          Powered by <span className="text-white/80">Zoventro</span> · © 2026 zoventro.com All Rights Reserved
+          Powered by <span className="text-white/80">Zoventro</span> · © {new Date().getFullYear()} zoventro.com All Rights Reserved
         </p>
       </div>
     </div>
