@@ -123,7 +123,7 @@ export const getCCGameState = asyncHandler(async (req: Request, res: Response) =
     // the game early. The game must NOT start until this instant passes, even if
     // the group filled early.
     const scheduleStart = parseBookingSchedule(group.scheduled_date, group.scheduled_time);
-    const lobbyWaitSecs = Number(group.lobby_wait_secs) || 900;
+    const lobbyWaitSecs = Number(group.lobby_wait_secs) || 300;
     const gameDurationSecs = Number(group.game_duration_secs) || 1500;
     const gameStartsAt = scheduleStart ? scheduleStart.clone().add(lobbyWaitSecs, 'seconds') : null;
     const lobbyExpired = !gameStartsAt || Date.now() >= gameStartsAt.valueOf();

@@ -357,7 +357,7 @@ export async function ensureCookAndCreateSchema(): Promise<void> {
                 round3_discussion_timer_secs INT UNSIGNED NOT NULL DEFAULT 60,
                 round3_voting_timer_secs INT UNSIGNED NOT NULL DEFAULT 120,
                 round3_max_messages_per_player INT UNSIGNED NOT NULL DEFAULT 2,
-                role_brief_secs INT UNSIGNED NOT NULL DEFAULT 300,
+                role_brief_secs INT UNSIGNED NOT NULL DEFAULT 120,
                 show_host_role_enabled TINYINT(1) NOT NULL DEFAULT 1,
                 impostor_bias_card_text TEXT,
                 status ENUM('draft','active') NOT NULL DEFAULT 'active',
@@ -717,7 +717,7 @@ export async function ensureCookAndCreateSchema(): Promise<void> {
                 `ALTER TABLE cc_game_templates
                     ADD COLUMN round1_results_secs INT UNSIGNED NOT NULL DEFAULT 60 AFTER round1_timer_secs,
                     ADD COLUMN dish_naming_secs INT UNSIGNED NOT NULL DEFAULT 60 AFTER round2_review_timer_secs,
-                    ADD COLUMN role_brief_secs INT UNSIGNED NOT NULL DEFAULT 300 AFTER round3_max_messages_per_player`
+                    ADD COLUMN role_brief_secs INT UNSIGNED NOT NULL DEFAULT 120 AFTER round3_max_messages_per_player`
             );
         }
 
@@ -793,8 +793,8 @@ export async function ensureCCStageDurations(): Promise<void> {
         await query(
             `CREATE TABLE cc_stage_durations (
                 id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
-                lobby_wait_secs INT UNSIGNED NOT NULL DEFAULT 900,
-                role_brief_secs INT UNSIGNED NOT NULL DEFAULT 300,
+                lobby_wait_secs INT UNSIGNED NOT NULL DEFAULT 300,
+                role_brief_secs INT UNSIGNED NOT NULL DEFAULT 120,
                 round1_timer_secs INT UNSIGNED NOT NULL DEFAULT 120,
                 round1_results_secs INT UNSIGNED NOT NULL DEFAULT 60,
                 round2_submit_timer_secs INT UNSIGNED NOT NULL DEFAULT 120,

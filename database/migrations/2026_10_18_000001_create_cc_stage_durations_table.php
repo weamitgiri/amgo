@@ -45,8 +45,8 @@ return new class extends Migration
         }
         Schema::create('cc_stage_durations', function (Blueprint $table) {
             $table->unsignedTinyInteger('id')->primary();
-            $table->unsignedInteger('lobby_wait_secs')->default(900);
-            $table->unsignedInteger('role_brief_secs')->default(300);
+            $table->unsignedInteger('lobby_wait_secs')->default(300);
+            $table->unsignedInteger('role_brief_secs')->default(120);
             $table->unsignedInteger('round1_timer_secs')->default(120);
             $table->unsignedInteger('round1_results_secs')->default(60);
             $table->unsignedInteger('round2_submit_timer_secs')->default(120);

@@ -118,7 +118,7 @@ function mapTemplateRow(r: any): CCGameTemplate {
         round3_discussion_timer_secs: Number(r.round3_discussion_timer_secs),
         round3_voting_timer_secs: Number(r.round3_voting_timer_secs),
         round3_max_messages_per_player: Number(r.round3_max_messages_per_player),
-        role_brief_secs: Number(r.role_brief_secs) || 300,
+        role_brief_secs: Number(r.role_brief_secs) || 120,
         show_host_role_enabled: Boolean(r.show_host_role_enabled),
         impostor_bias_card_text: r.impostor_bias_card_text,
     };

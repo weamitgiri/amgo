@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Admin-configurable durations for the three Cook & Create stages that were
  * previously fixed in the frontend or untimed:
- *   - role_brief_secs:     Secret Role / Challenge Brief reading (default 5 min)
+ *   - role_brief_secs:     Secret Role / Challenge Brief reading (default 2 min)
  *   - round1_results_secs: Ingredient Selection results popup   (default 1 min)
  *   - dish_naming_secs:    Dish Naming                          (default 1 min)
  *
@@ -24,7 +24,7 @@ return new class extends Migration
     {
         Schema::table('cc_game_templates', function (Blueprint $table) {
             if (!Schema::hasColumn('cc_game_templates', 'role_brief_secs')) {
-                $table->unsignedInteger('role_brief_secs')->default(300)->after('round3_max_messages_per_player');
+                $table->unsignedInteger('role_brief_secs')->default(120)->after('round3_max_messages_per_player');
             }
             if (!Schema::hasColumn('cc_game_templates', 'round1_results_secs')) {
                 $table->unsignedInteger('round1_results_secs')->default(60)->after('round1_timer_secs');

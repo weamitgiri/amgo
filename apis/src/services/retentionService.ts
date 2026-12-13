@@ -358,7 +358,7 @@ export async function runRetentionSweep(): Promise<void> {
                 // participant PII + sessions); the result data (ratings/awards rows
                 // and the group shells) is kept one more hour, then fully purged.
                 const start = parseBookingSchedule(b.scheduled_date, b.scheduled_time);
-                const lobbyWaitSecs = Number(b.lobby_wait_secs) || 900;
+                const lobbyWaitSecs = Number(b.lobby_wait_secs) || 300;
                 const gameDurationSecs = Number(b.game_duration_secs) || 1500;
                 const gameEndsAt = start
                     ? start.clone().add(lobbyWaitSecs + gameDurationSecs, 'seconds')

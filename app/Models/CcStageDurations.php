@@ -32,8 +32,8 @@ class CcStageDurations extends Model
     public const FIELDS = ['lobby_wait_secs', ...self::TEMPLATE_FIELDS];
 
     public const DEFAULTS = [
-        'lobby_wait_secs' => 900,
-        'role_brief_secs' => 300,
+        'lobby_wait_secs' => 300,
+        'role_brief_secs' => 120,
         'round1_timer_secs' => 120,
         'round1_results_secs' => 60,
         'round2_submit_timer_secs' => 120,

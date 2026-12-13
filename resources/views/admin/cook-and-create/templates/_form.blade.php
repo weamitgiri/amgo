@@ -113,14 +113,14 @@
         <label>1. Lobby wait — group formation <span class="text-danger">*</span></label>
         <input type="number" name="lobby_wait_secs" min="60" max="3600" class="form-control @error('lobby_wait_secs') is-invalid @enderror"
                value="{{ old('lobby_wait_secs', $stageDurations->lobby_wait_secs) }}" required>
-        <small class="form-text text-muted">Default 900 (15 min).</small>
+        <small class="form-text text-muted">Default 300 (5 min).</small>
         @error('lobby_wait_secs') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>
     <div class="form-group col-md-4">
         <label>2. Secret Role / Challenge Brief <span class="text-danger">*</span></label>
         <input type="number" name="role_brief_secs" min="15" max="1800" class="form-control @error('role_brief_secs') is-invalid @enderror"
                value="{{ old('role_brief_secs', $stageDurations->role_brief_secs) }}" required>
-        <small class="form-text text-muted">Default 300 (5 min).</small>
+        <small class="form-text text-muted">Default 120 (2 min).</small>
         @error('role_brief_secs') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>
     <div class="form-group col-md-4">
