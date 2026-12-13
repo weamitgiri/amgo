@@ -20,5 +20,5 @@ export function generateNumericOtp(length = 6): string {
     
      return '123456';
      //const max = 10 ** length;
-     return crypto.randomInt(0, max).toString().padStart(length, '0');
+     //return crypto.randomInt(0, max).toString().padStart(length, '0');
 }
