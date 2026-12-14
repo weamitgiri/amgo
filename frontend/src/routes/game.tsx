@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   FileText, Lightbulb, Gamepad2, Camera, X, MapPin, Calendar, Cloud, Video,
   ZoomIn, ShieldCheck, Eye, Send, Clock, UserX, ScanSearch,
-  ThumbsUp, ThumbsDown
+  ThumbsUp, ThumbsDown, ChevronDown
 } from "lucide-react";
 import { participantService } from "@/api/services/participant.service";
 import type { GameStateResponse } from "@/api/services/participant.service";
@@ -1341,6 +1341,7 @@ function GamePage() {
           openModal={setModal}
           onOpenStrategyCards={() => { setGuideModal("strategy"); setGuideSlide(0); }}
           hasStrategyCards={(guideSlides.strategy?.length ?? 0) > 0}
+          strategySlides={isInvestigator ? [] : guideSlides.strategy}
           locked={activity.some((a) => !a.a)}
           lieMode={lieMode}
           onToggleLieDetector={toggleLieDetector}
@@ -1544,13 +1545,21 @@ function SummaryView(props: {
     }, 700);
   }, [boxOpening, onRevealRole, secretOpened, setRoleViewed, setSecretOpened]);
 
+  // Auto-reveal the role 15s after the Case Summary opens if the player hasn't
+  // opened the Secret Box themselves. The timer must survive the per-second
+  // countdown re-renders: `revealSecretBox` is rebuilt every second (its parent
+  // passes a fresh inline onRevealRole), so depending on it here would clear and
+  // restart the 15s timeout every tick and it would never fire. We instead keep
+  // the latest callback in a ref and run the timer only while the box is unopened.
+  const revealSecretBoxRef = useRef(revealSecretBox);
+  revealSecretBoxRef.current = revealSecretBox;
   useEffect(() => {
-    if (secretOpened || boxOpening) return;
+    if (secretOpened) return;
     const timer = window.setTimeout(() => {
-      revealSecretBox();
+      revealSecretBoxRef.current();
     }, 15000);
     return () => window.clearTimeout(timer);
-  }, [boxOpening, revealSecretBox, secretOpened]);
+  }, [secretOpened]);
   return (
     <>
       <div className="mt-8 flex items-center justify-between flex-wrap gap-4">
@@ -1758,6 +1767,7 @@ function InvestigationView(props: {
   openModal: (m: ModalKey) => void;
   onOpenStrategyCards?: () => void;
   hasStrategyCards?: boolean;
+  strategySlides?: Array<{ title: string; description: string; details: string[] }>;
   locked?: boolean;
   lieMode: boolean;
   onToggleLieDetector: () => void;
@@ -1795,6 +1805,7 @@ function InvestigationView(props: {
     openModal,
     onOpenStrategyCards,
     hasStrategyCards = false,
+    strategySlides = [],
     locked = false,
     lieMode,
     onToggleLieDetector,
@@ -2123,6 +2134,13 @@ function InvestigationView(props: {
           )}
           <p className="mt-2 text-center text-[11px] text-white/60">All answers are visible to everyone after the player submits.</p>
         </div>
+        {/* Non-investigator strategy cards — collapsible accordion filling the
+            space the Investigator's question box uses. Investigator never sees it
+            (they get the question UI instead). Same content as the Strategy Guide
+            modal (role_strategy_slides). */}
+        {!isInvestigator && strategySlides.length > 0 && (
+          <StrategyCardsAccordion slides={strategySlides} />
+        )}
         {lieMode && scoreBoard}
         </div>
 
@@ -2315,6 +2333,77 @@ function cleanWordHtml(html: string): string {
     el.removeAttribute("lang");
   });
   return root.innerHTML;
+}
+
+/**
+ * Collapsible "Strategy Card" accordion shown to every NON-investigator role in
+ * the investigation view (the Investigator keeps the question box instead). Each
+ * header is "Strategy Card N"; tapping it expands that card's content and closes
+ * any other — one open at a time. Content is the player's own role_strategy_slides
+ * (same data as the Strategy Guide modal). Styled to match the investigation panel
+ * and built mobile-first.
+ */
+function StrategyCardsAccordion({
+  slides,
+}: {
+  slides: Array<{ title: string; description: string; details: string[] }>;
+}) {
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  return (
+    <div className="rounded-2xl border border-[#3b2a59] bg-[#1a0f2e] p-4 sm:p-6">
+      <h3 className="text-base sm:text-lg font-bold text-white">Strategy Cards</h3>
+      <p className="text-xs text-white/70 mt-1">Tap a card to view your strategy — one opens at a time.</p>
+      <div className="mt-4 space-y-2.5 sm:space-y-3">
+        {slides.map((slide, i) => {
+          const isOpen = openIndex === i;
+          return (
+            <div
+              key={i}
+              className={`rounded-xl border bg-[#130a24] overflow-hidden transition-colors ${
+                isOpen ? "border-[#a855f7]" : "border-[#3b2a59]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setOpenIndex(isOpen ? null : i)}
+                aria-expanded={isOpen}
+                className="w-full flex items-center justify-between gap-3 px-3 sm:px-4 py-3 text-left hover:bg-white/5 transition"
+              >
+                <span className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <span className="shrink-0 grid place-items-center h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-gradient-to-r from-[#a855f7] to-[#d946ef] text-[11px] font-bold text-white">
+                    {i + 1}
+                  </span>
+                  <span className="text-sm font-semibold text-white truncate">Strategy Card {i + 1}</span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 text-white/60 shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+              {isOpen && (
+                <div className="px-3 sm:px-4 pb-4 pt-1 border-t border-[#3b2a59]">
+                  {slide.title && (
+                    <div className="text-sm sm:text-base font-bold text-purple-200 mt-3 mb-1">{slide.title}</div>
+                  )}
+                  {slide.description && (
+                    <RichText text={slide.description} className="text-sm leading-6 text-white/75" />
+                  )}
+                  {slide.details.length > 0 && (
+                    <div className="mt-3 grid gap-2.5">
+                      {slide.details.map((item, di) => (
+                        <div key={di} className="rounded-xl border border-white/10 bg-black/20 p-3">
+                          <RichText text={item} className="text-sm text-white/80" />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 /** Admin rich-text (summernote) renders as HTML; older plain text keeps its line breaks. */
