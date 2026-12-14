@@ -347,35 +347,57 @@ export async function runRetentionSweep(): Promise<void> {
             );
 
             if (isCookAndCreate) {
-                // Event end for Cook & Create = the scheduled Game Time reaching
-                // 00:00 (lobby wait + game duration after the scheduled start) —
-                // the SAME instant the client's "Game Time" header counts down to.
-                // It is NOT the moment a group's Round 3 finished: the rating phase
-                // runs live on the results screen right up to that Game-Time end,
-                // so deleting login codes / participant data any earlier would wipe
-                // a player mid-game (the bug being fixed). Only once Game Time has
-                // fully elapsed do we remove identity data (login codes +
-                // participant PII + sessions); the result data (ratings/awards rows
-                // and the group shells) is kept one more hour, then fully purged.
+                // Cook & Create data retention rule (per the product owner):
+                // ALL of a booking's data is deleted in ONE step, exactly ONE HOUR
+                // after the game STARTS — not when it ends, and not in two stages.
+                //
+                // "Start" is measured from the game's ACTUAL round-1 start, never the
+                // scheduled slot. A CC game is a join link that is very often played
+                // long after its scheduled time (schedule 8 PM, actually played 10 PM);
+                // anchoring the 1-hour timer to the schedule would delete the login
+                // codes / participants at 9 PM — before the group has even played —
+                // which was the reported bug. Anchoring to the real start keeps an
+                // on-time 8 PM game's delete at ~9 PM while a late-played game stays
+                // safe (its hour is counted from when it was actually played).
+                //
+                // Because the game itself runs well under an hour, "start + 1 hour" is
+                // always comfortably AFTER the game (and its results/rating screen) has
+                // finished, so nothing is ever deleted mid-play — whether the group
+                // ran to the end, got stuck, or everyone closed the browser.
+                //
+                // With multiple groups we take the LATEST actual start so no group is
+                // deleted before its own hour is up. A booking where no round ever
+                // started (nobody joined / still in the lobby) falls back to the
+                // scheduled start so its lingering login codes are still cleaned up.
                 const start = parseBookingSchedule(b.scheduled_date, b.scheduled_time);
-                const lobbyWaitSecs = Number(b.lobby_wait_secs) || 300;
-                const gameDurationSecs = Number(b.game_duration_secs) || 1500;
-                const gameEndsAt = start
-                    ? start.clone().add(lobbyWaitSecs + gameDurationSecs, 'seconds')
-                    : null;
 
-                // Game still in progress (lobby, play, or rating phase) — never delete.
-                if (!gameEndsAt || now.isBefore(gameEndsAt)) continue;
+                const [grpRows] = await query<any>(
+                    `SELECT gg.id, gg.status AS group_status, ci.round1_started_at
+                       FROM game_groups gg
+                       LEFT JOIN cc_game_instances ci ON ci.group_id = gg.id
+                      WHERE gg.booking_id = ? AND gg.purged_at IS NULL`,
+                    [b.booking_id]
+                );
 
-                // Game Time is over: remove PII + login codes now (the awards PDF is
-                // captured first, inside purgeCCIdentityDataAtEventEnd).
-                await purgeCCIdentityDataAtEventEnd(b.booking_id);
-
-                // Result data stays for one hour after the event ends, then full purge.
-                const resultPurgeAt = gameEndsAt.clone().add(RETENTION_WINDOW_HOURS, 'hour');
-                if (now.isSameOrAfter(resultPurgeAt)) {
-                    await purgeBookingJoiningData(b.booking_id);
+                let latestStart: moment.Moment | null = null;
+                for (const g of grpRows as any[]) {
+                    if (!g.round1_started_at) continue;
+                    const s = moment(g.round1_started_at);
+                    if (!latestStart || s.isAfter(latestStart)) latestStart = s;
                 }
+
+                // No group ever started a round — anchor to the scheduled start.
+                const baseStart = latestStart || start;
+                if (!baseStart) continue; // nothing to anchor to — leave it alone
+
+                // Delete everything one hour after the game started.
+                const deleteAt = baseStart.clone().add(RETENTION_WINDOW_HOURS, 'hour');
+                if (now.isBefore(deleteAt)) continue; // within the hour — keep all data
+
+                // One-shot full purge: login codes, participants, groups, result rows
+                // and the per-group results PDFs (the permanent awards PDF is captured
+                // to disk first, inside purgeBookingJoiningData).
+                await purgeBookingJoiningData(b.booking_id);
                 continue;
             }
 
