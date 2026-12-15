@@ -2352,7 +2352,7 @@ function StrategyCardsAccordion({
   return (
     <div className="rounded-2xl border border-[#3b2a59] bg-[#1a0f2e] p-4 sm:p-6">
       <h3 className="text-base sm:text-lg font-bold text-white">Strategy Cards</h3>
-      <p className="text-xs text-white/70 mt-1">Tap a card to view your strategy — one opens at a time.</p>
+      <p className="text-xs text-white/70 mt-1">Tap a card to unlock your strategy. Play your role well, and keep your secrets safe. Each card guides how to answer the Investigator.</p>
       <div className="mt-4 space-y-2.5 sm:space-y-3">
         {slides.map((slide, i) => {
           const isOpen = openIndex === i;
